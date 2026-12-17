@@ -2,7 +2,7 @@
      Info.lua 의 VERSION 도 같은 숫자여야 합니다 (플러그인 관리자에 표시).
      버전 규칙: 고칠 때는 1.0.1, 기능을 더할 때는 1.1.0 처럼 올립니다. ]]
 return {
-	major = 1, minor = 0, revision = 0, build = 12,
-	text = '1.0.0',
+	major = 1, minor = 0, revision = 1, build = 13,
+	text = '1.0.1',
 	date = '2026-12-17',
 }

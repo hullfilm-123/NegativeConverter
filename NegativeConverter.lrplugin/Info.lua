@@ -25,5 +25,5 @@ return {
 	},
 
 	-- Version.lua 와 같은 숫자여야 합니다
-	VERSION = { major = 1, minor = 0, revision = 0, build = 12, display = '1.0.0' },
+	VERSION = { major = 1, minor = 0, revision = 1, build = 13, display = '1.0.1' },
 }

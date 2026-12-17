@@ -360,7 +360,7 @@ local function review(ctx, job)
 	p:addObserver('skip', tally)
 
 	local decision, skip, healed
-	while not decision do
+	local function ask() while not decision do
 		local answer = LrDialogs.presentModalDialog({
 			title = TITLE .. (job.total > 1 and (' (' .. job.n .. '/' .. job.total .. ')') or ''),
 			contents = f:column {
@@ -410,7 +410,8 @@ local function review(ctx, job)
 				decision, skip, healed = 'save', list, p.count - n
 			end
 		end
-	end
+	end end
+	if Dust.aside then Dust.aside(ask) else ask() end                       -- (the panel, if it is open, would cover the window)
 	seq = seq + 1                                                          -- a search that is still running must not touch the table any more
 	while engineLocked do LrTasks.sleep(0.05) end
 	job.rest = p.rest

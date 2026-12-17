@@ -1239,7 +1239,7 @@ local function showPanel()
 		local function relayout()
 			if state.closed or state.fixed then return false end
 			if state.relayout then return true end                  -- on its way already: the size is read when the window is built
-			if state.bigOpen or (state.shown and not state.window) then state.again = true; return true end        -- not now, but as soon as possible
+			if state.shown and not state.window then state.again = true; return true end        -- not now, but as soon as possible
 			local win = state.window
 			if type(win) ~= 'table' or type(win.close) ~= 'function' then keepWindow('no close function'); return false end
 			state.relayout = true
@@ -1247,13 +1247,33 @@ local function showPanel()
 			LrTasks.startAsyncTask(function()
 				local ok, e1 = LrTasks.pcall(win.close)
 				for _ = 1, 100 do                                   -- is there a new one?
-					if not ok or state.windows ~= before or state.closed then break end
+					if not ok or state.windows ~= before or state.closed or state.away then break end
 					LrTasks.sleep(0.05)
 				end
-				if state.windows == before and not state.closed then keepWindow(ok and 'it did not close' or tostring(e1)) end
+				if state.windows == before and not state.closed and not state.away then keepWindow(ok and 'it did not close' or tostring(e1)) end
 			end)
 			return true
 		end
+		-- Lightroom opens the windows of presentModalDialog (dust removal, enlarged view) behind the panel, which stays in front of everything. So
+		-- the panel is closed while `fn` shows one, and built again afterwards. (Questions and messages come to the front by themselves.)
+		local function aside(fn)
+			if state.hold or state.closed or state.fixed then return fn() end
+			state.hold = true
+			for _ = 1, 40 do                                    -- (the panel may just be changing its size)
+				if state.window or state.away or state.closed then break end
+				LrTasks.sleep(0.05)
+			end
+			if relayout() then
+				for _ = 1, 120 do
+					if state.away or state.closed or state.fixed then break end
+					LrTasks.sleep(0.05)
+				end
+			end
+			local ok, err = LrTasks.pcall(fn)
+			state.hold = false
+			if not ok then error(err, 0) end
+		end
+		if C.DUST then C.DUST.aside = aside end
 		-- `size`: "WxH" from the engine. A picture that stands upright gets an upright window.
 		local function showPreview(path, size)
 			if state.closed then return end
@@ -1935,10 +1955,12 @@ local function showPanel()
 				return out, tonumber(w), tonumber(h)
 			end
 			local okD, errD = LrTasks.pcall(function()
+				local path, w, h, why = draw()                           -- (the panel stays until there is something to show)
+				if not path then say('큰 미리보기를 만들지 못했습니다: ' .. why); return end
 				local turn
-				repeat
+				local function windows() repeat
+					if turn then path, w, h, why = draw() end
 					turn = nil
-					local path, w, h, why = draw()
 					if not path then say('큰 미리보기를 만들지 못했습니다: ' .. why); return end
 					local function turnButton(title, by)
 						return f:push_button { title = title, action = function(button) turn = by; LrDialogs.stopModalWithResult(button, 'ok') end }
@@ -1958,7 +1980,8 @@ local function showPanel()
 						cancelVerb = '< exclude >',
 					})
 					if turn then props.rot = (props.rot + turn) % 360 end
-				until not turn or not props.canView or state.closed
+				until not turn or not props.canView or state.closed end
+				aside(windows)
 			end)
 			for _, fp in ipairs(files) do LrFileUtils.delete(fp) end
 			state.bigOpen = false
@@ -2654,7 +2677,13 @@ local function showPanel()
 				state.relayout = false
 				LrDialogs.message('네거티브 변환 패널을 열지 못했습니다', shortErr(errP))
 			end
+			if state.relayout and state.hold then                   -- another window is open meanwhile, see aside()
+				state.away = true
+				while state.hold do LrTasks.sleep(0.05) end
+				state.away = false
+			end
 		until not state.relayout
+		if C.DUST then C.DUST.aside = nil end
 		-- the dialog is closed: let a running conversion finish tidying up before the property table goes away
 		state.closed = true
 		if not state.decision then state.decision = 'stop' end
